@@ -1,0 +1,153 @@
+name: APK
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - name: Make project
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          set -e
+          test -f index.html -a -f icon-192.png || { echo "index.html / icon-192.png not found in repository"; exit 1; }
+          mkdir -p project/app/src/main/java/ir/aghsat/man project/app/src/main/assets project/app/src/main/res/drawable
+          cp index.html project/app/src/main/assets/index.html
+          cp icon-192.png project/app/src/main/res/drawable/icon.png
+          cat > project/settings.gradle <<'__END__'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "AghsatMan"
+          include ":app"
+          __END__
+          cat > project/app/build.gradle <<'__END__'
+          plugins { id "com.android.application" version "8.5.2" }
+
+          android {
+              namespace "ir.aghsat.man"
+              compileSdk 34
+              defaultConfig {
+                  applicationId "ir.aghsat.man"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              // کلید ثابت تا نسخه‌های بعدی روی همین نصب شوند و اطلاعات پاک نشود
+              signingConfigs {
+                  debug {
+                      if (file("app.keystore").exists()) {
+                          storeFile file("app.keystore")
+                          storePassword "aghsat-man"
+                          keyAlias "aghsat"
+                          keyPassword "aghsat-man"
+                      }
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          __END__
+          cat > project/app/src/main/AndroidManifest.xml <<'__END__'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="اقساط من" android:icon="@drawable/icon" android:supportsRtl="true" android:allowBackup="true">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:theme="@android:style/Theme.Material.Light.NoActionBar"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          __END__
+          cat > project/app/src/main/java/ir/aghsat/man/MainActivity.java <<'__END__'
+          package ir.aghsat.man;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebView;
+          import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+              private static final int PICK = 1, SAVE = 2;
+              private WebView web;
+              private ValueCallback<Uri[]> picker;
+              private String csv = "";
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.getSettings().setDomStorageEnabled(true);
+                  web.addJavascriptInterface(this, "Android");
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                          if (picker != null) picker.onReceiveValue(null);
+                          picker = callback;
+                          Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+                          startActivityForResult(i, PICK);
+                          return true;
+                      }
+                  });
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @JavascriptInterface
+              public void saveCsv(String text) {
+                  csv = text;
+                  Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                          .setType("text/csv").putExtra(Intent.EXTRA_TITLE, "hesab.csv");
+                  startActivityForResult(i, SAVE);
+              }
+
+              @Override
+              protected void onActivityResult(int request, int result, Intent data) {
+                  Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+                  if (request == PICK && picker != null) {
+                      picker.onReceiveValue(uri == null ? null : new Uri[] { uri });
+                      picker = null;
+                  } else if (request == SAVE && uri != null) {
+                      boolean ok = true;
+                      try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                          out.write(csv.getBytes(StandardCharsets.UTF_8));
+                      } catch (Exception e) {
+                          ok = false;
+                      }
+                      web.evaluateJavascript("saved(" + ok + ")", null);
+                  }
+              }
+
+              @Override
+              public void onBackPressed() {
+                  web.evaluateJavascript("goBack()", value -> {
+                      if (!"true".equals(value)) MainActivity.super.onBackPressed();
+                  });
+              }
+          }
+          __END__
+          if [ -n "$KEYSTORE" ]; then echo "$KEYSTORE" | tr -d ' \r\n' | base64 -d > project/app/app.keystore; fi
+      - name: Build
+        run: gradle -p project assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aghsat-man-apk
+          path: project/app/build/outputs/apk/debug/app-debug.apk
