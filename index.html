@@ -71,11 +71,25 @@ header{padding:12px;font-size:16px}
 .box{display:flex;flex-direction:column;max-height:88vh;max-height:88dvh;overflow:hidden}
 .box h3{flex:none}.box .body{overflow:auto;flex:1 1 auto;min-height:0}.box .row{flex:none;padding-top:8px;border-top:1px solid var(--line)}
 .box input,.box select{padding:8px}.box label{margin:4px 0 2px}
+
+.months{grid-column:1/-1;display:flex;gap:8px;align-items:center}.months button{font-size:18px;padding:8px 22px}
+.months #mLabel{flex:1;background:#fff;color:var(--blue);border:1px solid var(--line);font-size:16px;padding:10px}
+.filters #show{grid-column:1}.filters input[type=search]{grid-column:2/-1}
+#lock{position:fixed;inset:0;z-index:4;overflow:auto;background:linear-gradient(160deg,var(--blue),var(--blue2));display:flex;padding:20px}
+#lock .in{margin:auto;background:#fff;border-radius:18px;padding:18px;width:100%;max-width:360px;text-align:center;line-height:1.9}
+#lock textarea{width:100%;height:96px;border:1px solid var(--line);border-radius:10px;direction:ltr;font-size:13px;padding:8px}
+#lock button{width:100%;margin-top:8px}#did{display:block;width:100%;direction:ltr;text-align:center;font-size:20px;font-weight:bold;color:var(--blue)}
 </style></head><body>
 <div id="login"><form><h2>اقساط من</h2><input id="lu" placeholder="نام کاربری" autocomplete="off"><input id="lp" type="password" placeholder="رمز"><button>ورود</button><footer>طراح : امیرحسین نظری مقدم</footer></form></div>
+<div id="lock" hidden><div class="in"><h2>فعال‌سازی «اقساط من»</h2>
+<div>شناسهٔ دستگاه شما:</div><input id="did" readonly>
+<button type="button" id="copyId">کپی شناسه</button>
+<div style="margin-top:10px">مبلغ <b>۵۰۰ هزار تومان</b> را به کارت<br><b style="direction:ltr;display:inline-block">6219 8614 8745 8613</b><br>به نام امیرحسین نظری مقدم واریز کنید و رسید را همراه شناسه در «بله» به <b>09131585571</b> بفرستید.</div>
+<textarea id="code" placeholder="کد فعال‌سازی را اینجا بچسبانید"></textarea>
+<button type="button" id="activate">فعال‌سازی</button></div></div>
 <header id="head"></header>
 <div class="cards" id="cards"></div>
-<div class="filters"><select id="month"></select><input id="year" inputmode="numeric"><select id="show"><option>همه</option><option>پرداخت‌نشده</option><option>پرداخت‌شده</option><option>فقط اقساط</option><option>فقط هزینه‌ها</option></select><input id="q" type="search" placeholder="جستجو"></div>
+<div class="filters"><div class="months"><button type="button" id="mPrev" aria-label="ماه قبل">▶</button><button type="button" id="mLabel"></button><button type="button" id="mNext" aria-label="ماه بعد">◀</button></div><select id="month" hidden></select><input id="year" hidden><select id="show"><option>همه</option><option>پرداخت‌نشده</option><option>پرداخت‌شده</option><option>فقط اقساط</option><option>فقط هزینه‌ها</option></select><input id="q" type="search" placeholder="جستجو"></div>
 <div class="tools"><button class="dark" id="bReport">گزارش سالانه</button><button class="dark" id="bPrint">چاپ</button><button class="blue" id="bMenu">☰ امکانات</button></div>
 <div id="menu" hidden><div class="menu"><div style="grid-column:1/-1"><select id="sort"><option value="date">مرتب بر اساس تاریخ</option><option value="amount">بر اساس مبلغ</option><option value="title">بر اساس بابت</option><option value="paid">بر اساس تیک</option></select></div><button id="bCopy">کپی ماه بعد</button><button id="bOpt">گزینه‌ها</button><button id="bImport">ورود اکسل</button><button id="bExport">خروجی اکسل</button><button id="bPass">تغییر رمز</button><button id="bContact">ارتباط با طراح</button><button class="red" id="bExit" style="grid-column:1/-1">ذخیره و خروج</button></div></div>
 <div id="list"></div>
@@ -136,6 +150,7 @@ function fill(){
   return `<div class="item ${st}" data-n="${n}"><div class="top"><input type="checkbox" ${i.paid?'checked':''}><div class="mid"><b>${n+1}. ${esc(i.title)}</b><small>${i.date} · ${esc(i.category)} · ${esc(i.pay)}${i.check?' · چک '+esc(i.check):''} · ${i.paid?'پرداخت‌شده':d<0?'عقب‌افتاده':d<=3?'نزدیک سررسید':'در انتظار'}</small></div><span class="amt">${money(i.amount)}</span></div><div class="acts"><button class="edit" data-a="edit">ویرایش</button>${i.series?'<button class="edit" data-a="plan">همه نوبت‌ها</button>':''}<button class="del" data-a="del">حذف</button></div></div>`}).join('')||'<div class="empty">موردی نیست</div>';
  $('#cards').innerHTML=[['مجموع (ریال)',all,'#568ebe'],[`پرداخت‌شده ${all?Math.floor(paid*100/all):0}٪`,paid,'#70a862'],['مانده',all-paid,'#de9a4c'],['عقب‌افتاده',late,'#d46c64']].map((c,n)=>`<div class="card ${n?'':'first'}" style="${n?'border-top-color:'+c[2]:''}">${c[0]}<b>${money(c[1])}</b></div>`).join('');
  $('#head').textContent='اقساط من  |  امروز '+today();
+ $('#mLabel').textContent=month.selectedIndex?month.value+' '+year.value:'همه ماه‌ها';
  notifySync();
 }
 // فهرست پرداخت‌نشده‌ها برای اعلان اندروید
@@ -266,6 +281,24 @@ $('#bPass').onclick=()=>modal('تغییر رمز','<label>رمز فعلی</label
 $('#login form').onsubmit=e=>{e.preventDefault();if(latin($('#lu').value)!=db.user||latin($('#lp').value)!=db.pass)return msg('نام کاربری یا رمز درست نیست.','خطا');
  $('#login').remove();const due=db.items.filter(i=>!i.paid&&daysUntil(i.date)<=3);
  if(due.length)msg(due.slice(0,10).map(i=>`${daysUntil(i.date)<0?'عقب‌افتاده':'نزدیک'}: ${i.date} - ${i.title} - ${money(i.amount)}`).join('\n')+(due.length>10?`\nو ${due.length-10} مورد دیگر`:''),'یادآوری سررسید')};
+// فعال‌سازی: کد هر گوشی فقط با کلید خصوصی طراح ساخته می‌شود
+const modpow=(b,e,n)=>{let r=1n;while(e){if(e&1n)r=r*b%n;b=b*b%n;e>>=1n}return r};
+const padded=id=>{const t='AGHSAT1:'+id,h=c=>c.toString(16).padStart(2,'0');return BigInt('0x0001'+'ff'.repeat(128-3-t.length)+'00'+[...t].map(c=>h(c.charCodeAt(0))).join(''))};
+const PUB=BigInt('0xd68a7b44eba08143f179eaf68a0d16c8ce513503cc974f903d1d27845cb8b37ce92695d0bb213c388c6a6fce9fd519d7c334e621cb8d316d5fd07fc5b85801c10b510f00b92c40af6b005270ee8191bcac0d113480d7ba2d0895461255b584595bb3dedcc52950ecc8e562f36c6daf05237cc3c3710e9ea856a21c5f558373bb');
+const valid=code=>{try{const b=atob(String(code).replace(/\s/g,'').replace(/-/g,'+').replace(/_/g,'/'));if(b.length!=128)return false;
+ const v=BigInt('0x'+[...b].map(c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join(''));return v<PUB&&modpow(v,65537n,PUB)===padded(db.id)}catch(e){return false}};
+if(!db.id){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';db.id=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>A[x%32]).join('').replace(/(.{4})(?=.)/g,'$1-');save()}
+if(!valid(db.lic)){$('#lock').hidden=false;$('#did').value=db.id}
+$('#copyId').onclick=()=>{$('#did').select();document.execCommand('copy');msg('شناسه کپی شد.')};
+$('#activate').onclick=()=>{const c=$('#code').value;if(!valid(c))return msg('کد فعال‌سازی درست نیست. کد را کامل کپی کنید.','خطا');db.lic=c.replace(/\s/g,'');save();$('#lock').hidden=true;msg('برنامه فعال شد. ورود: نام کاربری ۱ و رمز ۱')};
+
+// جابه‌جایی بین ماه‌ها؛ زدن نام ماه «همه ماه‌ها» را نشان می‌دهد
+function step(n){const t=parseDate(today());
+ if(!month.selectedIndex){month.selectedIndex=t.m;year.value=t.y}
+ else{const v=num(year.value)*12+month.selectedIndex-1+n,y=Math.floor(v/12);if(y<1300||y>1600)return;year.value=y;month.selectedIndex=v%12+1}
+ fill()}
+$('#mPrev').onclick=()=>step(-1);$('#mNext').onclick=()=>step(1);
+$('#mLabel').onclick=()=>{if(month.selectedIndex){month.selectedIndex=0;fill()}else step(0)};
 fill();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
