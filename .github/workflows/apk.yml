@@ -34,8 +34,8 @@ jobs:
                   applicationId "ir.aghsat.man"
                   minSdk 24
                   targetSdk 34
-                  versionCode 2
-                  versionName "2.0"
+                  versionCode 3
+                  versionName "3.0"
               }
               // کلید ثابت تا نسخه‌های بعدی روی همین نصب شوند و اطلاعات پاک نشود
               signingConfigs {
@@ -205,6 +205,13 @@ jobs:
                   return true;
               }
 
+              // بعضی گوشی‌ها با باز شدن برنامه علامت روی آیکون را پاک می‌کنند
+              @Override
+              protected void onStop() {
+                  super.onStop();
+                  Reminder.refresh(this);
+              }
+
               @Override
               public void onBackPressed() {
                   web.evaluateJavascript("goBack()", value -> {
@@ -246,6 +253,11 @@ jobs:
                   if (at.getTimeInMillis() <= System.currentTimeMillis()) at.add(Calendar.DAY_OF_MONTH, 1);
                   PendingIntent p = PendingIntent.getBroadcast(c, 1, new Intent(c, Reminder.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
                   ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).setInexactRepeating(AlarmManager.RTC_WAKEUP, at.getTimeInMillis(), AlarmManager.INTERVAL_DAY, p);
+              }
+
+              static void refresh(Context c) {
+                  ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(1);
+                  show(c);
               }
 
               static void show(Context c) {
