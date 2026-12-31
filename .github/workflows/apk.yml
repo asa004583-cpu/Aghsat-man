@@ -34,8 +34,8 @@ jobs:
                   applicationId "ir.aghsat.man"
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 2
+                  versionName "2.0"
               }
               // کلید ثابت تا نسخه‌های بعدی روی همین نصب شوند و اطلاعات پاک نشود
               signingConfigs {
@@ -57,6 +57,8 @@ jobs:
           cat > project/app/src/main/AndroidManifest.xml <<'__END__'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
               <application android:label="اقساط من" android:icon="@drawable/icon" android:supportsRtl="true" android:allowBackup="true">
                   <activity android:name=".MainActivity" android:exported="true"
                       android:theme="@android:style/Theme.Material.Light.NoActionBar"
@@ -67,20 +69,38 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
+                  <receiver android:name=".Reminder" android:exported="false">
+                      <intent-filter>
+                          <action android:name="android.intent.action.BOOT_COMPLETED" />
+                          <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                      </intent-filter>
+                  </receiver>
               </application>
+              <queries>
+                  <package android:name="ir.nasim" />
+              </queries>
           </manifest>
           __END__
           cat > project/app/src/main/java/ir/aghsat/man/MainActivity.java <<'__END__'
           package ir.aghsat.man;
 
           import android.app.Activity;
+          import android.content.ClipData;
+          import android.content.ClipboardManager;
+          import android.content.Context;
           import android.content.Intent;
+          import android.print.PrintAttributes;
+          import android.print.PrintManager;
+          import android.os.Build;
+          import android.widget.Toast;
           import android.net.Uri;
           import android.os.Bundle;
           import android.webkit.JavascriptInterface;
           import android.webkit.ValueCallback;
           import android.webkit.WebChromeClient;
           import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.webkit.WebResourceRequest;
           import java.io.OutputStream;
           import java.nio.charset.StandardCharsets;
 
@@ -97,6 +117,12 @@ jobs:
                   web.getSettings().setJavaScriptEnabled(true);
                   web.getSettings().setDomStorageEnabled(true);
                   web.addJavascriptInterface(this, "Android");
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                          return dial(request.getUrl());
+                      }
+                  });
                   web.setWebChromeClient(new WebChromeClient() {
                       @Override
                       public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> callback, FileChooserParams params) {
@@ -108,7 +134,43 @@ jobs:
                       }
                   });
                   setContentView(web);
+                  if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] { "android.permission.POST_NOTIFICATIONS" }, 3);
+                  Reminder.schedule(this);
                   web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @JavascriptInterface
+              public void sync(String json) {
+                  getSharedPreferences("due", MODE_PRIVATE).edit().putString("items", json).apply();
+                  Reminder.show(this);
+              }
+
+              @JavascriptInterface
+              public void print() {
+                  runOnUiThread(() -> {
+                      PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                      pm.print("aghsat", web.createPrintDocumentAdapter("aghsat"), new PrintAttributes.Builder().build());
+                  });
+              }
+
+              @JavascriptInterface
+              public void exit() {
+                  runOnUiThread(this::finishAndRemoveTask);
+              }
+
+              @JavascriptInterface
+              public void openBale(String phone) {
+                  runOnUiThread(() -> {
+                      ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("phone", phone));
+                      Intent bale = getPackageManager().getLaunchIntentForPackage("ir.nasim");
+                      if (bale != null) startActivity(bale);
+                      Toast.makeText(this, bale != null ? "شماره کپی شد؛ در بله جستجو کنید" : "شماره کپی شد؛ برنامه بله پیدا نشد", Toast.LENGTH_LONG).show();
+                  });
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+                  Reminder.show(this);
               }
 
               @JavascriptInterface
@@ -136,11 +198,94 @@ jobs:
                   }
               }
 
+              // لینک تماس تلفنی
+              private boolean dial(Uri uri) {
+                  if (!"tel".equals(uri.getScheme())) return false;
+                  startActivity(new Intent(Intent.ACTION_DIAL, uri));
+                  return true;
+              }
+
               @Override
               public void onBackPressed() {
                   web.evaluateJavascript("goBack()", value -> {
                       if (!"true".equals(value)) MainActivity.super.onBackPressed();
                   });
+              }
+          }
+          __END__
+          cat > project/app/src/main/java/ir/aghsat/man/Reminder.java <<'__END__'
+          package ir.aghsat.man;
+
+          import android.app.AlarmManager;
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+          import java.util.Calendar;
+          import java.util.GregorianCalendar;
+          import java.util.TimeZone;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          // یادآوری روزانه اقساط نزدیک و عقب‌افتاده، حتی وقتی برنامه بسته است
+          public class Reminder extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context c, Intent intent) {
+                  schedule(c);
+                  show(c);
+              }
+
+              static void schedule(Context c) {
+                  Calendar at = Calendar.getInstance();
+                  at.set(Calendar.HOUR_OF_DAY, 9);
+                  at.set(Calendar.MINUTE, 0);
+                  if (at.getTimeInMillis() <= System.currentTimeMillis()) at.add(Calendar.DAY_OF_MONTH, 1);
+                  PendingIntent p = PendingIntent.getBroadcast(c, 1, new Intent(c, Reminder.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                  ((AlarmManager) c.getSystemService(Context.ALARM_SERVICE)).setInexactRepeating(AlarmManager.RTC_WAKEUP, at.getTimeInMillis(), AlarmManager.INTERVAL_DAY, p);
+              }
+
+              static void show(Context c) {
+                  NotificationManager m = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+                  Calendar now = Calendar.getInstance();
+                  GregorianCalendar day = new GregorianCalendar(TimeZone.getTimeZone("UTC"));
+                  day.clear();
+                  day.set(now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
+                  long today = day.getTimeInMillis() / 86400000L;
+                  int count = 0;
+                  StringBuilder text = new StringBuilder();
+                  try {
+                      JSONArray items = new JSONArray(c.getSharedPreferences("due", Context.MODE_PRIVATE).getString("items", "[]"));
+                      for (int k = 0; k < items.length(); k++) {
+                          JSONObject i = items.getJSONObject(k);
+                          long left = i.getLong("d") - today;
+                          if (left > 3) continue;
+                          if (++count <= 6) text.append(left < 0 ? "عقب‌افتاده: " : "نزدیک: ").append(i.getString("t")).append(" - ").append(i.getString("a")).append('\n');
+                      }
+                  } catch (Exception e) {
+                      return;
+                  }
+                  if (count == 0) {
+                      m.cancel(1);
+                      return;
+                  }
+                  Notification.Builder b;
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      NotificationChannel channel = new NotificationChannel("due", "یادآوری اقساط", NotificationManager.IMPORTANCE_DEFAULT);
+                      channel.setShowBadge(true);
+                      m.createNotificationChannel(channel);
+                      b = new Notification.Builder(c, "due");
+                  } else {
+                      b = new Notification.Builder(c);
+                  }
+                  PendingIntent open = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+                  b.setSmallIcon(android.R.drawable.ic_popup_reminder).setContentTitle(count + " قسط نزدیک سررسید یا عقب‌افتاده")
+                          .setContentText(text.toString().split("\n")[0]).setStyle(new Notification.BigTextStyle().bigText(text.toString().trim()))
+                          .setNumber(count).setOnlyAlertOnce(true).setContentIntent(open);
+                  m.notify(1, b.build());
               }
           }
           __END__
