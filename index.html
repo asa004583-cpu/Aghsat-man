@@ -79,6 +79,12 @@ header{padding:12px;font-size:16px}
 #lock .in{margin:auto;background:#fff;border-radius:18px;padding:18px;width:100%;max-width:360px;text-align:center;line-height:1.9}
 #lock textarea{width:100%;height:96px;border:1px solid var(--line);border-radius:10px;direction:ltr;font-size:13px;padding:8px}
 #lock button{width:100%;margin-top:8px}#did{display:block;width:100%;direction:ltr;text-align:center;font-size:20px;font-weight:bold;color:var(--blue)}
+.tools{grid-template-columns:repeat(4,1fr)}.tools button{font-size:12px;padding:9px 2px}
+.tools{grid-template-columns:repeat(3,1fr)}.tools button{font-size:13px;padding:9px 4px}
+header small{display:inline-block;margin-right:8px;background:#ffffff2e;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:normal;vertical-align:middle}
+.ver{display:inline-block;background:#fff;color:var(--blue);border:1px solid var(--line);border-radius:20px;padding:3px 14px;margin-top:6px}
+#selbar{position:fixed;bottom:12px;left:12px;right:12px;display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:6px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:8px;box-shadow:0 4px 14px #0003}
+.item.picked{background:#dcebff;border-color:var(--blue2)}
 </style></head><body>
 <div id="login"><form><h2>اقساط من</h2><input id="lu" placeholder="نام کاربری" autocomplete="off"><input id="lp" type="password" placeholder="رمز"><button>ورود</button><footer>طراح : امیرحسین نظری مقدم</footer></form></div>
 <div id="lock" hidden><div class="in"><h2>فعال‌سازی «اقساط من»</h2>
@@ -90,15 +96,18 @@ header{padding:12px;font-size:16px}
 <header id="head"></header>
 <div class="cards" id="cards"></div>
 <div class="filters"><div class="months"><button type="button" id="mPrev" aria-label="ماه قبل">▶</button><button type="button" id="mLabel"></button><button type="button" id="mNext" aria-label="ماه بعد">◀</button></div><select id="month" hidden></select><input id="year" hidden><select id="show"><option>همه</option><option>پرداخت‌نشده</option><option>پرداخت‌شده</option><option>فقط اقساط</option><option>فقط هزینه‌ها</option></select><input id="q" type="search" placeholder="جستجو"></div>
-<div class="tools"><button class="dark" id="bReport">گزارش سالانه</button><button class="dark" id="bPrint">چاپ</button><button class="blue" id="bMenu">☰ امکانات</button></div>
-<div id="menu" hidden><div class="menu"><div style="grid-column:1/-1"><select id="sort"><option value="date">مرتب بر اساس تاریخ</option><option value="amount">بر اساس مبلغ</option><option value="title">بر اساس بابت</option><option value="paid">بر اساس تیک</option></select></div><button id="bCopy">کپی ماه بعد</button><button id="bOpt">گزینه‌ها</button><button id="bImport">ورود اکسل</button><button id="bExport">خروجی اکسل</button><button id="bPass">تغییر رمز</button><button id="bContact">ارتباط با طراح</button><button class="red" id="bExit" style="grid-column:1/-1">ذخیره و خروج</button></div></div>
+<div class="tools"><button class="dark" id="bMonth">گزارش ماهانه</button><button class="dark" id="bReport">گزارش سالانه</button><button class="dark" id="bPrint">چاپ</button><button class="dark" id="bSelect">حذف گروهی</button><button class="blue" id="bMenu">☰ امکانات</button><button class="red" id="bExit">خروج</button></div>
+<div id="menu" hidden><div class="menu"><div style="grid-column:1/-1"><select id="sort"><option value="date">مرتب بر اساس تاریخ</option><option value="amount">بر اساس مبلغ</option><option value="title">بر اساس بابت</option><option value="paid">بر اساس تیک</option></select></div><button id="bCopy">کپی ماه بعد</button><button id="bOpt">گزینه‌ها</button><button id="bImport">ورود اکسل</button><button id="bExport">خروجی اکسل</button><button id="bPass">تغییر رمز</button><button id="bContact">ارتباط با طراح</button></div></div>
 <div id="list"></div>
-<footer>طراح : امیرحسین نظری مقدم</footer>
+<footer>طراح : امیرحسین نظری مقدم<br><span class="ver" id="ver"></span></footer>
+<div id="selbar" hidden><button id="sAll">انتخاب همه</button><button class="red" id="sDel"></button><button class="gray" id="sCancel">لغو</button></div>
 <div id="printArea"></div>
 <button class="fab" id="bAdd">+ قسط / هزینه جدید</button>
 <input type="file" id="file" accept=".csv,text/csv,text/comma-separated-values,text/plain" hidden>
 <script>
 const $=s=>document.querySelector(s);
+const VERSION='3.0';
+let picking=false;const picked=new Set();
 const MONTHS=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 const latin=s=>String(s??'').replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[\u200e\u200f]/g,'').trim();
 const num=s=>{const t=latin(s).replace(/[,٬، ]|ریال/g,'');return /^\d{1,15}$/.test(t)?Number(t):NaN};
@@ -136,6 +145,7 @@ const msg=(t,title='پیام')=>modal(title,esc(t),[['باشه','']]);
 const ask=(t,title)=>modal(title,esc(t),[['بله','',()=>true],['خیر','red',()=>false]]);
 window.goBack=()=>{const all=document.querySelectorAll('.shade');if(!all.length)return false;all[all.length-1].close();return true};
 
+$('#ver').textContent='نسخه 3.0';
 const month=$('#month'),year=$('#year'),show=$('#show'),q=$('#q');
 month.innerHTML=['همه ماه‌ها',...MONTHS].map(m=>`<option>${m}</option>`).join('');
 {const p=parseDate(today());month.selectedIndex=p.m;year.value=p.y}
@@ -147,9 +157,10 @@ function fill(){
  let all=0,paid=0,late=0;
  $('#list').innerHTML=shown.map((i,n)=>{const d=daysUntil(i.date);all+=i.amount;if(i.paid)paid+=i.amount;else if(d<0)late+=i.amount;
   const st=i.paid?'paid':d<0?'late':d<=3?'soon':'';
-  return `<div class="item ${st}" data-n="${n}"><div class="top"><input type="checkbox" ${i.paid?'checked':''}><div class="mid"><b>${n+1}. ${esc(i.title)}</b><small>${i.date} · ${esc(i.category)} · ${esc(i.pay)}${i.check?' · چک '+esc(i.check):''} · ${i.paid?'پرداخت‌شده':d<0?'عقب‌افتاده':d<=3?'نزدیک سررسید':'در انتظار'}</small></div><span class="amt">${money(i.amount)}</span></div><div class="acts"><button class="edit" data-a="edit">ویرایش</button>${i.series?'<button class="edit" data-a="plan">همه نوبت‌ها</button>':''}<button class="del" data-a="del">حذف</button></div></div>`}).join('')||'<div class="empty">موردی نیست</div>';
+  return `<div class="item ${st} ${picking&&picked.has(i)?'picked':''}" data-n="${n}"><div class="top"><input type="checkbox" ${(picking?picked.has(i):i.paid)?'checked':''}><div class="mid"><b>${n+1}. ${esc(i.title)}</b><small>${i.date} · ${esc(i.category)} · ${esc(i.pay)}${i.check?' · چک '+esc(i.check):''} · ${i.paid?'پرداخت‌شده':d<0?'عقب‌افتاده':d<=3?'نزدیک سررسید':'در انتظار'}</small></div><span class="amt">${money(i.amount)}</span></div><div class="acts" ${picking?'hidden':''}><button class="edit" data-a="edit">ویرایش</button>${i.series?'<button class="edit" data-a="plan">همه نوبت‌ها</button>':''}<button class="del" data-a="del">حذف</button></div></div>`}).join('')||'<div class="empty">موردی نیست</div>';
  $('#cards').innerHTML=[['مجموع (ریال)',all,'#568ebe'],[`پرداخت‌شده ${all?Math.floor(paid*100/all):0}٪`,paid,'#70a862'],['مانده',all-paid,'#de9a4c'],['عقب‌افتاده',late,'#d46c64']].map((c,n)=>`<div class="card ${n?'':'first'}" style="${n?'border-top-color:'+c[2]:''}">${c[0]}<b>${money(c[1])}</b></div>`).join('');
- $('#head').textContent='اقساط من  |  امروز '+today();
+ $('#head').innerHTML=`اقساط من  |  امروز ${today()}<small>نسخه ${VERSION}</small>`;
+ updateSelection();
  $('#mLabel').textContent=month.selectedIndex?month.value+' '+year.value:'همه ماه‌ها';
  notifySync();
 }
@@ -157,6 +168,7 @@ function fill(){
 function notifySync(){if(window.Android&&Android.sync)Android.sync(JSON.stringify(db.items.filter(i=>!i.paid).map(i=>{const p=parseDate(i.date);return {d:Math.round(greg(p.y,p.m,p.d)/DAY),t:i.title,a:money(i.amount)}})))}
 [month,year,show,q,$('#sort')].forEach(e=>e.oninput=fill);
 $('#list').onclick=e=>{const row=e.target.closest('.item');if(!row)return;const i=shown[row.dataset.n],a=e.target.dataset.a;
+ if(picking){picked.has(i)?picked.delete(i):picked.add(i);fill();return}
  if(e.target.type=='checkbox'){i.paid=e.target.checked;save();fill()}else if(a=='del')remove(i);else if(a=='plan')planSeries(i);else if(a=='edit'||e.target.closest('.mid'))edit(i)};
 
 function pickDate(input){let p=parseDate(input.value)||parseDate(today()),y=p.y,m=p.m;
@@ -260,6 +272,25 @@ $('#bMenu').onclick=()=>{const m=$('#menu'),s=document.createElement('div');s.cl
  s.close=()=>{m.append(grid);s.remove()};
  s.onclick=e=>{if(e.target===s||e.target.closest('button'))s.close()};
  document.body.append(s)};
+function updateSelection(){$('#selbar').hidden=!picking;$('#bAdd').hidden=picking;
+ $('#sDel').textContent=`حذف (${shown.filter(i=>picked.has(i)).length})`}
+const endSelect=()=>{picking=false;picked.clear();fill()};
+$('#bSelect').onclick=()=>{if(picking)return endSelect();picking=true;picked.clear();fill()};
+$('#sCancel').onclick=endSelect;
+$('#sAll').onclick=()=>{const all=shown.every(i=>picked.has(i));shown.forEach(i=>all?picked.delete(i):picked.add(i));fill()};
+// فقط موردهای انتخاب‌شده‌ای که در فهرست دیده می‌شوند حذف می‌شوند
+$('#sDel').onclick=async()=>{const list=shown.filter(i=>picked.has(i));if(!list.length)return msg('موردی انتخاب نشده است.');
+ if(!await ask(`${list.length} مورد انتخاب‌شده حذف شود؟`,'حذف گروهی'))return;
+ db.items=db.items.filter(i=>!list.includes(i));save();endSelect();msg(list.length+' مورد حذف شد.')};
+
+// گزارش ماهانه
+$('#bMonth').onclick=()=>{const t=parseDate(today()),m=month.selectedIndex||t.m,y=month.selectedIndex?num(year.value):t.y;
+ const list=db.items.filter(i=>{const p=parseDate(i.date);return p.y==y&&p.m==m}).sort((a,b)=>a.date.localeCompare(b.date));
+ const title=`گزارش ${MONTHS[m-1]} ${y}`;if(!list.length)return msg('برای این ماه موردی ثبت نشده است.',title);
+ const sum=a=>a.reduce((x,i)=>x+i.amount,0),unpaid=list.filter(i=>!i.paid);
+ const group=k=>[...new Set(list.map(i=>i[k]||'بدون نام'))].map(v=>`${v}: ${money(sum(list.filter(i=>(i[k]||'بدون نام')==v)))}`).join('\n');
+ const text=`تعداد موارد: ${list.length}\nجمع کل: ${money(sum(list))}\nپرداخت‌شده: ${money(sum(list.filter(i=>i.paid)))}\nمانده: ${money(sum(unpaid))}\nعقب‌افتاده: ${money(sum(unpaid.filter(i=>daysUntil(i.date)<0)))}\n\nبه تفکیک دسته:\n${group('category')}\n\nبه تفکیک نوع پرداخت:\n${group('pay')}`+(unpaid.length?`\n\nپرداخت‌نشده‌ها:\n${unpaid.map(i=>`${i.date} - ${i.title} - ${money(i.amount)}`).join('\n')}`:'');
+ modal(title,esc(text),[['بستن',''],['چاپ','dark',()=>{$('#printArea').innerHTML=`<h3 style="text-align:center">${title}</h3><pre style="white-space:pre-wrap;font-size:13px;line-height:2">${esc(text)}</pre>`;window.Android&&Android.print?Android.print():window.print()}]])};
 $('#bPrint').onclick=()=>{let sum=0;$('#printArea').innerHTML=`<h3 style="text-align:center">اقساط من - ${month.value} ${year.value}</h3><table><tr><th>ردیف</th><th>تاریخ</th><th>مبلغ</th><th>بابت</th><th>دسته</th><th>نوع پرداخت</th><th>تیک</th></tr>${shown.map((i,n)=>{sum+=i.amount;return `<tr><td>${n+1}</td><td>${i.date}</td><td>${money(i.amount)}</td><td>${esc(i.title)}</td><td>${esc(i.category)}</td><td>${esc(i.pay)}</td><td>${i.paid?'✓':''}</td></tr>`}).join('')}</table><p>مجموع: ${money(sum)} ریال</p>`;
  window.Android&&Android.print?Android.print():window.print()};
 $('#bExit').onclick=async()=>{save();if(!await ask('اطلاعات ذخیره شد. از برنامه خارج می‌شوید؟','خروج'))return;window.Android&&Android.exit?Android.exit():location.reload()};
